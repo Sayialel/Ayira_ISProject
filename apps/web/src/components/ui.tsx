@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Loader2, AlertCircle, Inbox, CheckCircle2 } from 'lucide-react';
 import { initialsOf } from '@/lib/format';
 import type { ApplicationStatus, EscrowStatus, GigStatus } from '@/types';
@@ -234,13 +234,21 @@ export function Avatar({
   src?: string | null;
   size?: number;
 }) {
-  if (src) {
+  // A photo URL that fails to load (expired Google link, host down) falls back
+  // to initials instead of leaving a broken-image icon in the header.
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+
+  if (src && !failed) {
     return (
       <img
         src={src}
         alt=""
         width={size}
         height={size}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
         className="shrink-0 rounded-full object-cover ring-1 ring-slate-200"
         style={{ width: size, height: size }}
       />

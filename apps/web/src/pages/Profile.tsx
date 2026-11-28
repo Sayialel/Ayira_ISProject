@@ -87,6 +87,9 @@ export default function Profile() {
   // gig and never reviewed, so the parts of this page about being hireable do
   // not apply to them.
   const isStaff = profile?.role === 'admin';
+  // Staff see only the Account section: the About, Skills and overview panels
+  // describe someone being matched and hired, which an administrator never is.
+  const activeTab: TabKey = isStaff ? 'account' : tab;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -303,15 +306,15 @@ export default function Profile() {
           aria-label="Profile sections"
           className="inline-flex gap-1 rounded-xl bg-slate-100 p-1"
         >
-          {TABS.filter((t) => !(isStaff && t.key === 'skills')).map((t) => (
+          {TABS.filter((t) => !isStaff || t.key === 'account').map((t) => (
             <button
               key={t.key}
               role="tab"
-              aria-selected={tab === t.key}
+              aria-selected={activeTab === t.key}
               type="button"
               onClick={() => setTab(t.key)}
               className={`whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-all ${
-                tab === t.key
+                activeTab === t.key
                   ? 'bg-white text-slate-900 shadow-card'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -328,7 +331,7 @@ export default function Profile() {
       {/* ---------------------------------------------------------------- */}
       {/* Panels                                                           */}
       {/* ---------------------------------------------------------------- */}
-      {tab === 'overview' && (
+      {activeTab === 'overview' && (
         <div className="grid gap-5 md:grid-cols-2">
           <PanelCard
             icon={<UserRound size={18} aria-hidden />}
@@ -380,7 +383,7 @@ export default function Profile() {
         </div>
       )}
 
-      {tab === 'about' && (
+      {activeTab === 'about' && (
         <form onSubmit={handleSubmit}>
           <PanelCard icon={<UserRound size={18} aria-hidden />} title="About you">
             <div className="space-y-5">
@@ -462,7 +465,7 @@ export default function Profile() {
         />
       )}
 
-      {tab === 'skills' && !isStaff && (
+      {activeTab === 'skills' && !isStaff && (
         <form onSubmit={handleSubmit}>
           <PanelCard icon={<Wrench size={18} aria-hidden />} title="Skills">
             <SkillsInput
@@ -484,10 +487,28 @@ export default function Profile() {
         </form>
       )}
 
-      {tab === 'account' && (
+      {activeTab === 'account' && (
         <form onSubmit={handleSubmit}>
           <PanelCard icon={<BadgeCheck size={18} aria-hidden />} title="Account">
             <div className="space-y-5">
+              {isStaff && (
+                <div>
+                  <label
+                    htmlFor="staff_full_name"
+                    className="mb-1.5 block text-sm font-medium text-slate-700"
+                  >
+                    Full name
+                  </label>
+                  <input
+                    id="staff_full_name"
+                    type="text"
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              )}
               <div>
                 <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700">
                   Email

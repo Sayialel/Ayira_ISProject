@@ -49,6 +49,10 @@ export class ApiError extends Error {
  * `{ data }` envelope, so callers work with the payload directly.
  */
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  // A write can change what any cached read would return, so drop them all
+  // rather than guess which. Pages refetch what they show after a write.
+  if (options.method && options.method.toUpperCase() !== 'GET') responseCache.clear();
+
   let res = await send(path, options);
 
   // An access token lasts about an hour. The Supabase client refreshes in the
@@ -126,4 +130,49 @@ export function toQueryString(params: Record<string, string | number | boolean |
   }
   const qs = search.toString();
   return qs ? `?${qs}` : '';
+}
+
+/*
+ * Reads shared between components, and remembered across pages.
+ *
+ * The layout, the role check and the page itself often ask for the same
+ * endpoint at the same moment (the profile, the unread count), and each used
+ * to send its own request. Identical GETs in flight now share one request.
+ *
+ * The last response for each path is also kept, so returning to a page draws
+ * what it showed a moment ago instead of a spinner while the fresh copy loads.
+ * It is only ever a first paint: useApi still fetches every time, and the
+ * cache is cleared by any write and whenever the signed-in account changes.
+ */
+const inFlight = new Map<string, Promise<unknown>>();
+const responseCache = new Map<string, unknown>();
+let cacheOwner: string | null | undefined;
+
+supabase.auth.onAuthStateChange((_event, session) => {
+  const owner = session?.user?.id ?? null;
+  if (owner !== cacheOwner) {
+    responseCache.clear();
+    inFlight.clear();
+    cacheOwner = owner;
+  }
+});
+
+export function getCachedResponse<T>(path: string): T | undefined {
+  return responseCache.get(path) as T | undefined;
+}
+
+export function sharedGet<T>(path: string): Promise<T> {
+  const pending = inFlight.get(path);
+  if (pending) return pending as Promise<T>;
+
+  const request = apiFetch<T>(path)
+    .then((data) => {
+      if (inFlight.get(path) === request) responseCache.set(path, data);
+      return data;
+    })
+    .finally(() => {
+      if (inFlight.get(path) === request) inFlight.delete(path);
+    });
+  inFlight.set(path, request);
+  return request;
 }

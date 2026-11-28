@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api';
+import { getCachedResponse, sharedGet } from '@/lib/api';
 
 interface ApiState<T> {
   data: T | null;
@@ -15,10 +15,9 @@ interface ApiState<T> {
  * the request (e.g. while a route param is still undefined).
  */
 export function useApi<T>(path: string | null): ApiState<T> & { refetch: () => void } {
-  const [state, setState] = useState<ApiState<T>>({
-    data: null,
-    loading: path !== null,
-    error: null,
+  const [state, setState] = useState<ApiState<T>>(() => {
+    const cached = path === null ? undefined : getCachedResponse<T>(path);
+    return { data: cached ?? null, loading: path !== null && cached === undefined, error: null };
   });
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -32,9 +31,16 @@ export function useApi<T>(path: string | null): ApiState<T> & { refetch: () => v
 
     // Guards against a slow earlier request overwriting a newer result.
     let active = true;
-    setState((prev) => ({ ...prev, loading: true, error: null }));
+    // A path seen before paints its last response straight away and refreshes
+    // underneath; only a path never fetched shows the loading state.
+    const cached = getCachedResponse<T>(path);
+    setState((prev) =>
+      cached !== undefined
+        ? { data: cached, loading: false, error: null }
+        : { ...prev, loading: true, error: null }
+    );
 
-    apiFetch<T>(path)
+    sharedGet<T>(path)
       .then((data) => {
         if (active) setState({ data, loading: false, error: null });
       })

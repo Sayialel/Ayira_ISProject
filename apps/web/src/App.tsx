@@ -65,6 +65,21 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 }
 
 /**
+ * The mirror of AdminRoute: pages for people who take part in the marketplace.
+ *
+ * An administrator is staff. They do not apply for work, post gigs, run
+ * matches, hold escrow or message anyone, so these pages send them to the
+ * admin overview instead of rendering a worker's view of an account that has
+ * no worker data. The API refuses those actions to an admin as well; this only
+ * keeps the interface from offering them.
+ */
+function ParticipantRoute({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (user?.user_metadata?.role === 'admin') return <Navigate to="/app/admin" replace />;
+  return <>{children}</>;
+}
+
+/**
  * Makes sure every account has a role it actually chose.
  *
  * Google cannot ask which side of the platform someone is on, so an OAuth
@@ -86,8 +101,35 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
  *
  * Email signups confirmed their role in the signup trigger, so neither fires.
  */
+// Remembers, per account on this device, that the role question has been
+// answered. Without it every sign-in waited on a round trip to the gateway
+// before drawing anything -- the slowest part of signing in, and on a cold
+// gateway several seconds of blank screen. With it, a returning account renders
+// at once and the check still runs in the background.
+const roleConfirmedKey = (userId: string) => `ayira.role_confirmed.${userId}`;
+
+function readRoleConfirmed(userId: string | undefined): boolean {
+  if (!userId) return false;
+  try {
+    return localStorage.getItem(roleConfirmedKey(userId)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeRoleConfirmed(userId: string, confirmed: boolean) {
+  try {
+    if (confirmed) localStorage.setItem(roleConfirmedKey(userId), '1');
+    else localStorage.removeItem(roleConfirmedKey(userId));
+  } catch {
+    // Storage blocked: the app still works, it just waits for the check.
+  }
+}
+
 function RequireRole({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
   const { data, loading, refetch } = useApi<UserProfile>('/workers/profile');
+  const knownConfirmed = readRoleConfirmed(user?.id);
   const [applying, setApplying] = useState(false);
   const [applyFailed, setApplyFailed] = useState(false);
 
@@ -116,7 +158,13 @@ function RequireRole({ children }: { children: React.ReactNode }) {
       .finally(() => setApplying(false));
   }, [needsRole, applying, applyFailed, refetch]);
 
-  if (loading || applying) {
+  useEffect(() => {
+    if (user?.id && data && data.role_confirmed !== undefined) {
+      writeRoleConfirmed(user.id, data.role_confirmed !== false);
+    }
+  }, [user?.id, data]);
+
+  if ((loading && !knownConfirmed) || applying) {
     return (
       <div className="flex h-screen items-center justify-center">
         <LoadingBlock label={applying ? 'Setting up your account…' : 'Loading your account…'} />
@@ -157,21 +205,21 @@ export default function App() {
             >
               {/* One boundary inside the layout, so the chrome stays put while
                   a route chunk loads rather than the whole page blanking. */}
-              <Route index element={<Lazy><Dashboard /></Lazy>} />
-              <Route path="gigs" element={<Lazy><GigFeed /></Lazy>} />
+              <Route index element={<ParticipantRoute><Lazy><Dashboard /></Lazy></ParticipantRoute>} />
+              <Route path="gigs" element={<ParticipantRoute><Lazy><GigFeed /></Lazy></ParticipantRoute>} />
               {/* "create" is declared before ":id" so it is not read as a gig id. */}
-              <Route path="gigs/create" element={<Lazy><CreateGig /></Lazy>} />
+              <Route path="gigs/create" element={<ParticipantRoute><Lazy><CreateGig /></Lazy></ParticipantRoute>} />
               <Route path="gigs/:id" element={<Lazy><GigDetail /></Lazy>} />
-              <Route path="my-gigs" element={<Lazy><MyGigs /></Lazy>} />
-              <Route path="applications" element={<Lazy><MyApplications /></Lazy>} />
-              <Route path="matches" element={<Lazy><AIMatches /></Lazy>} />
-              <Route path="matches/history" element={<Lazy><MatchHistory /></Lazy>} />
-              <Route path="messages" element={<Lazy><Messages /></Lazy>} />
+              <Route path="my-gigs" element={<ParticipantRoute><Lazy><MyGigs /></Lazy></ParticipantRoute>} />
+              <Route path="applications" element={<ParticipantRoute><Lazy><MyApplications /></Lazy></ParticipantRoute>} />
+              <Route path="matches" element={<ParticipantRoute><Lazy><AIMatches /></Lazy></ParticipantRoute>} />
+              <Route path="matches/history" element={<ParticipantRoute><Lazy><MatchHistory /></Lazy></ParticipantRoute>} />
+              <Route path="messages" element={<ParticipantRoute><Lazy><Messages /></Lazy></ParticipantRoute>} />
               <Route
                 path="messages/:gigId/:otherId"
-                element={<Lazy><MessageThread /></Lazy>}
+                element={<ParticipantRoute><Lazy><MessageThread /></Lazy></ParticipantRoute>}
               />
-              <Route path="escrow" element={<Lazy><EscrowPage /></Lazy>} />
+              <Route path="escrow" element={<ParticipantRoute><Lazy><EscrowPage /></Lazy></ParticipantRoute>} />
               <Route path="profile" element={<Lazy><Profile /></Lazy>} />
               <Route path="users/:id" element={<Lazy><PublicProfile /></Lazy>} />
 

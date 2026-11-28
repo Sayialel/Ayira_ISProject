@@ -1,0 +1,57 @@
+name: Wake services
+
+# Wakes the Render services at the start of the day and keeps trying until
+# they answer.
+#
+# The Cloudflare Worker (deploy/warm-worker) keeps them awake once they are up,
+# but it was not waking them: on 27 November neither service ran at all
+# despite the Worker firing every five minutes, and on 28 November the first
+# request of the day hit a cold start at 10:39 UTC. A sleeping service only
+# finishes starting if the request that woke it waits for it -- about a minute
+# for the engine -- and the Worker's pings did not wait that long.
+#
+# A runner can wait as long as it likes, so this is the reliable way in. Its
+# schedule can run late, which does not matter here: once the services are up,
+# the Worker's five-minute pings and the gateway's own engine keep-alive hold
+# them there.
+#
+# Never fails the run. A service that does not answer is reported as a warning
+# in the summary rather than as a failed job, so a slow morning does not turn
+# into a failure email.
+
+on:
+  schedule:
+    # 06:00-16:45 UTC (09:00-19:45 Nairobi). Same window as the Worker; see
+    # deploy/LIVE.md for why the window exists (Render's free-hours budget).
+    - cron: '*/15 6-16 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: wake-services
+  cancel-in-progress: false
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Wake gateway and engine
+        run: |
+          wake() {
+            name="$1"; url="$2"
+            for attempt in 1 2 3; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 180 "$url" || echo 000)
+              if [ "$code" = "200" ]; then
+                echo "$name: 200 (attempt $attempt)"
+                return 0
+              fi
+              echo "$name: $code (attempt $attempt), retrying"
+              sleep 10
+            done
+            echo "::warning title=$name did not wake::$url did not return 200 after 3 attempts"
+          }
+          # In parallel: the engine is the slow one, and waiting for the
+          # gateway first would only delay it.
+          wake gateway https://ayira-api-t8wf.onrender.com/health &
+          wake engine https://ayira-engine.onrender.com/health &
+          wait

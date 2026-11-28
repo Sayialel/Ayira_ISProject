@@ -31,8 +31,13 @@ import sys
 from supabase import create_client
 
 from app.config import settings
-from app.services.embedding_store import embed_texts, text_hash, to_pgvector
-from app.services.scoring import profile_text
+from app.services.embedding_store import (
+    embed_texts,
+    refresh_gig_embeddings,
+    text_hash,
+    to_pgvector,
+)
+from app.services.scoring import gig_text, profile_text
 
 #: Encoded per call. Small enough to keep peak memory modest, large enough
 #: that the model is not the bottleneck.
@@ -57,6 +62,13 @@ def main() -> None:
         sys.exit("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set.")
 
     sb = create_client(settings.supabase_url, settings.supabase_service_role_key)
+
+    # Gigs first. Serving never embeds (the engine runs out of memory loading
+    # the model), and the gateway's call to /ai/embed-gigs is switched off for
+    # the same reason, so before this a newly posted gig never got a vector at
+    # all: it stayed out of vector retrieval and scored 0 on the semantic term,
+    # ranking near the bottom of every worker's matches whatever it said.
+    _backfill_gigs(sb, dry_run=args.dry_run)
 
     rows = (
         sb.table("users")
@@ -118,6 +130,20 @@ def main() -> None:
 
     print(f"\nWrote {written} embedding(s); {failed} failed.")
     print("Workers with a cached vector no longer make the engine load the model.")
+
+
+def _backfill_gigs(sb, dry_run: bool) -> None:
+    """Embeds open gigs whose stored hash no longer matches their text."""
+    rows = sb.rpc("gigs_needing_embedding", {"p_limit": 1000}).execute().data or []
+    stale = [row for row in rows if row.get("embedding_hash") != text_hash(gig_text(row))]
+    print(f"{len(rows)} open gig(s) checked, {len(stale)} needing a vector")
+    if dry_run:
+        for row in stale[:10]:
+            print(f"    would embed gig: {row.get('title')}")
+        return
+    if stale:
+        written = refresh_gig_embeddings(sb, stale, gig_text)
+        print(f"  embedded {written} gig(s)")
 
 
 if __name__ == "__main__":

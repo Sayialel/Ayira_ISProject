@@ -39,14 +39,14 @@ async function ping({ name, url, timeoutMs }) {
 
 export default {
   // Fired by the cron trigger in wrangler.toml.
-  async scheduled(_event, _env, ctx) {
-    // waitUntil, so the runtime does not cut the fetches short when scheduled
-    // returns -- waking a cold engine takes far longer than the handler does.
-    ctx.waitUntil(
-      Promise.all(TARGETS.map(ping)).then((results) => {
-        console.log(results.join(' | '));
-      })
-    );
+  async scheduled() {
+    // Awaited directly rather than handed to waitUntil. A sleeping service
+    // only finishes starting if the request that woke it is still waiting,
+    // and the earlier waitUntil version did not wake either service once
+    // (28 November). Cron handlers may run for minutes, so waiting here is
+    // allowed; the GitHub 'Wake services' workflow is the backstop if not.
+    const results = await Promise.all(TARGETS.map(ping));
+    console.log(results.join(' | '));
   },
 
   // Visiting the Worker runs the same check by hand, which is what to use

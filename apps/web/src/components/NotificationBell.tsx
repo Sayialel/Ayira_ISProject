@@ -10,7 +10,7 @@ import {
   XCircle,
   AlertTriangle,
 } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, sharedGet } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import type { Notification, NotificationListResponse, NotificationType } from '@/types';
 
@@ -77,7 +77,7 @@ export default function NotificationBell() {
 
   const refreshCount = useCallback(async () => {
     try {
-      const { unread: count } = await apiFetch<{ unread: number }>(
+      const { unread: count } = await sharedGet<{ unread: number }>(
         '/notifications/unread-count'
       );
       setUnread(count);

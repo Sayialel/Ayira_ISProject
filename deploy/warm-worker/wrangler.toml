@@ -2,7 +2,9 @@ name = "ayira-keepwarm"
 main = "worker.js"
 compatibility_date = "2026-01-01"
 
-# Every 10 minutes, 06:00-17:59 UTC -- 09:00 to 21:00 in Nairobi.
+# Every 5 minutes, 06:00-16:59 UTC -- 09:00 to 19:59 in Nairobi. Trimmed from
+# 17:59 on 28 November: the gateway now keeps the engine awake for ~15 minutes
+# after the last ping, which would have pushed two services past 750 hours.
 #
 # Five minutes, not ten. Render idles a free service after about fifteen, and
 # at ten minutes a single missed or slow tick was enough to let it sleep --
@@ -25,4 +27,8 @@ compatibility_date = "2026-01-01"
 # survivable rather than fatal. If the demonstration is outside these hours,
 # open the Worker's URL first: that runs the same check on demand.
 [triggers]
-crons = ["*/5 6-17 * * *"]
+crons = ["*/5 6-16 * * *"]
+
+# Keeps console.log output from each run, so a ping that fails can be seen.
+[observability]
+enabled = true

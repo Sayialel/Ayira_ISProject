@@ -20,6 +20,7 @@ import { skillRouter } from './routes/skills';
 import { errorHandler } from './middleware/errorHandler';
 import { authMiddleware } from './middleware/auth';
 import { authLimiter, apiLimiter } from './middleware/rateLimit';
+import { startEngineKeepAlive } from './lib/engineKeepAlive';
 
 const app = express();
 
@@ -43,6 +44,11 @@ app.use(
       // send someone debugging the wrong thing. false simply omits the CORS
       // headers, which is what actually blocks the browser.
       callback(null, isAllowedOrigin(origin, env.corsOrigins)),
+    // Every authenticated call carries an Authorization header, so the browser
+    // preflights it. Without a max age it preflighted every single request,
+    // doubling the round trips to a gateway in Frankfurt. Two hours is the
+    // most Chrome will honour.
+    maxAge: 7200,
   })
 );
 app.use(express.json({ limit: '100kb' }));
@@ -85,6 +91,12 @@ app.use(errorHandler);
 
 app.listen(env.apiPort, () => {
   console.log(`🚀 Ayira API running on http://localhost:${env.apiPort}`);
+
+  // Production only: locally the engine is started by hand and need not be
+  // kept awake. ENGINE_KEEPALIVE_MS=0 turns it off.
+  if (env.nodeEnv === 'production') {
+    startEngineKeepAlive(env.aiEngineUrl, Number(process.env.ENGINE_KEEPALIVE_MS ?? 240_000));
+  }
 });
 
 export default app;
