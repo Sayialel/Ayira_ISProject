@@ -190,8 +190,17 @@ engine is a cold container **plus** loading the sentence-transformer, and a
 request arriving during it gets a 502. This was observed repeatedly while
 deploying and is the single most likely way a live demonstration goes wrong.
 
-A Cloudflare Worker, **ayira-keepwarm**, pings both services every ten minutes
-from 06:00–17:59 UTC — 09:00 to 21:00 in Nairobi.
+Three layers keep them up from 06:00–16:59 UTC (09:00 to 20:00 in Nairobi):
+
+1. A Cloudflare Worker, **ayira-keepwarm**, pings both every five minutes and
+   awaits the responses.
+2. The gateway pings the engine's `/health` every four minutes for as long as
+   the gateway itself is awake (`apps/api/src/lib/engineKeepAlive.ts`), with a
+   150-second timeout that outlasts a cold start.
+3. "Wake services" on GitHub Actions (`.github/workflows/wake-services.yml`)
+   runs every fifteen minutes and waits up to three minutes per service. It
+   exists because on 27 November the Worker alone never woke a sleeping
+   engine: its pings were cut off before the engine finished starting.
 
 It replaced a GitHub Actions schedule that was not reliable: scheduled
 workflows on free runners are frequently delayed, and a ten-minute schedule
@@ -227,9 +236,11 @@ If sleeping is unacceptable for the assessment window, Render's Starter plan
   `GITHUB_REPO=Sayialel/Ayira_ISProject`, both as Render environment
   variables.
 
-- **The M-Pesa callback has never received real Safaricom traffic.** It is now
-  possible: `DARAJA_CALLBACK_URL` points at the live HTTPS address. Fund one
-  sandbox escrow through the deployed site to close it.
+- **The M-Pesa callback is verified to arrive.** On 28 November Safaricom's
+  result for a sandbox STK push reached the live gateway and was recorded in
+  `escrow_events`. Those pushes went to the sandbox test number, which nobody
+  can approve, so they ended as cancelled/unreachable. A completed (funded)
+  payment needs a real phone entering the M-Pesa PIN.
 - **No user acceptance testing.** Needs people, and now has a URL to use.
 - **A custom domain.** The project runs on the hosts' own subdomains. The
   Namecheap student `.me` offer is still unredeemed.
