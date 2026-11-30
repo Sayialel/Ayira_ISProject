@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { wakeEngine } from '@/lib/engineWake';
 import { apiFetch } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import { distanceToGig, formatDistance } from '@/lib/kenyaTowns';
@@ -95,6 +96,7 @@ export default function AIMatches() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [engineReady, setEngineReady] = useState<boolean | null>(null);
+  const [waking, setWaking] = useState(false);
   const [filters, setFilters] = useState<MatchFilterState>({});
   const [filteredOut, setFilteredOut] = useState(0);
   const [showFilters, setShowFilters] = useState(false);
@@ -119,6 +121,9 @@ export default function AIMatches() {
     async function probe() {
       if (cancelled || attempts > 20) return;      // ~2 minutes, then give up quietly
       attempts += 1;
+      // Woken from the browser as well as through the gateway: Render has
+      // been seen refusing the gateway's wake requests (see lib/engineWake).
+      wakeEngine();
       try {
         const { ready } = await apiFetch<{ ready: boolean }>('/match/ready');
         if (cancelled) return;
@@ -139,10 +144,44 @@ export default function AIMatches() {
 
   const activeCount = Object.keys(sentFilters(filters)).length;
 
+  /**
+   * Waits for the engine to answer, waking it as it goes.
+   *
+   * Pressing the button on a sleeping engine used to send the match straight
+   * to a cold instance, and the first press after a quiet spell failed. Now
+   * the press itself wakes the engine and the match is only sent once it is
+   * up -- about a minute in the worst case, and the button says why.
+   */
+  async function waitForEngine(): Promise<void> {
+    const deadline = Date.now() + 150_000;
+    wakeEngine(true);
+    while (Date.now() < deadline) {
+      try {
+        const { ready } = await apiFetch<{ ready: boolean }>('/match/ready');
+        if (ready) {
+          setEngineReady(true);
+          return;
+        }
+      } catch {
+        // Keep waiting; the match request reports a real failure itself.
+      }
+      setEngineReady(false);
+      wakeEngine();
+      await new Promise((resolve) => setTimeout(resolve, 4_000));
+    }
+    // Out of patience. Send the match anyway: the gateway has its own retries,
+    // and if it still fails its message says the engine is starting.
+  }
+
   async function findMatches() {
     setLoading(true);
     setError(null);
     try {
+      if (engineReady !== true) {
+        setWaking(true);
+        await waitForEngine();
+        setWaking(false);
+      }
       // A wider limit when filtering, because narrowing happens after the
       // engine has ranked: asking for ten and then hiding eight leaves two.
       // See matchRequestSchema in the gateway for why the filter is not
@@ -162,6 +201,7 @@ export default function AIMatches() {
     } catch (err) {
       setError((err as Error).message);
     } finally {
+      setWaking(false);
       setLoading(false);
     }
   }
@@ -198,7 +238,9 @@ export default function AIMatches() {
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-ayira-600 px-4 py-2.5 text-sm font-semibold text-white shadow-card transition-all duration-150 hover:bg-ayira-700 hover:shadow-lift active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55"
         >
           {loading ? <Spinner /> : <Sparkles size={16} />}
-          {loading
+          {waking
+            ? 'Waking the matcher… (up to a minute)'
+            : loading
             ? 'Scoring…'
             : engineReady === false
               ? 'Starting the matcher…'

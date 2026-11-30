@@ -124,7 +124,13 @@ const GIG_FIELDS =
  * container starts. They are transient by definition, so they are worth
  * waiting through rather than reporting as a failure.
  */
-const WAKING_STATUSES = new Set([502, 503, 504]);
+//
+// 429 is here too. From 30 November Render answered the gateway's requests
+// to the sleeping engine with 429 Too Many Requests, in milliseconds, instead
+// of starting it. It cleared once the engine was woken from outside (the
+// browser now does that -- web/src/lib/engineWake.ts), so it is a waking state
+// like the others, and treating it as a refusal failed the match outright.
+const WAKING_STATUSES = new Set([429, 502, 503, 504]);
 
 /**
  * Waits between attempts while the engine starts.

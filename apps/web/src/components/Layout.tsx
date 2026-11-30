@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import NotificationBell from '@/components/NotificationBell';
+import { wakeEngine } from '@/lib/engineWake';
 import { AyiraMark } from '@/components/patterns';
 import { Avatar } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
@@ -159,6 +160,13 @@ export default function Layout() {
 
   // A drawer that survived navigation would cover the page just reached.
   useEffect(() => setDrawerOpen(false), [location.pathname]);
+
+  // Start the matching engine waking the moment someone is signed in, and
+  // keep nudging it as they move around, so it is up before they ask for a
+  // match. Throttled inside wakeEngine. Staff never match, so admins skip it.
+  useEffect(() => {
+    if (role !== 'admin') wakeEngine();
+  }, [role, location.pathname]);
 
   const handleSignOut = async () => {
     await signOut();

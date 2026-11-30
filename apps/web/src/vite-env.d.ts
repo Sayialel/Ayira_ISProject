@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_ANON_KEY: string;
   /** Gateway origin in production; unset in dev, where Vite proxies /api. */
   readonly VITE_API_URL?: string;
+  /** Matching engine origin, woken directly from the browser; unset in dev. */
+  readonly VITE_ENGINE_URL?: string;
 }
 
 interface ImportMeta {
