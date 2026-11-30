@@ -111,7 +111,20 @@ export function extractSkills(text: string, vocabulary: Vocabulary): string[] {
   const haystack = normalise(text);
   const found = new Map<string, number>();     // canonical -> first position used
 
-  const terms = [...vocabulary.byCategory.keys()].sort((a, b) => b.length - a.length);
+  // The vocabulary holds some skills twice in different case -- "JavaScript"
+  // and "Javascript" came from different sources. Both normalise to the same
+  // text, so both used to be found and the worker was offered the same skill
+  // twice. Keep one spelling per normalised form, preferring the one with
+  // more capitals, which is the conventional spelling in every such pair.
+  const capitals = (s: string) => s.replace(/[^A-Z]/g, '').length;
+  const byNeedle = new Map<string, string>();
+  for (const term of vocabulary.byCategory.keys()) {
+    const key = normalise(term).trim();
+    const kept = byNeedle.get(key);
+    if (!kept || capitals(term) > capitals(kept)) byNeedle.set(key, term);
+  }
+
+  const terms = [...byNeedle.values()].sort((a, b) => b.length - a.length);
 
   // Spans already taken by a longer term, so a shorter one spelled inside it
   // is not also reported.

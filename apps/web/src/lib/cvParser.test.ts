@@ -29,6 +29,18 @@ const VOCAB = buildVocabulary(
 );
 
 describe('extractSkills', () => {
+  it('reports a skill listed twice in different case only once', () => {
+    // The live vocabulary has both "JavaScript" and "Javascript". A CV naming
+    // the language twice was offered it twice.
+    const vocab = buildVocabulary(
+      [{ name: 'Technology', skills: ['Javascript', 'JavaScript', 'Typescript', 'TypeScript'] }],
+      {}
+    );
+    expect(
+      extractSkills('JavaScript and TypeScript daily. More JavaScript, more TypeScript.', vocab)
+    ).toEqual(['JavaScript', 'TypeScript']);
+  });
+
   it('finds plain terms', () => {
     expect(extractSkills('Skilled in Python and SQL.', VOCAB)).toEqual(['Python', 'SQL']);
   });
