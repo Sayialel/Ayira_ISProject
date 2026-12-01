@@ -14,13 +14,21 @@ const uuid = z.string().uuid();
 const PUBLIC_PROFILE_FIELDS =
   'id, full_name, avatar_url, bio, skills, location, reputation_score, is_verified, role, created_at';
 
+// Blank means "remove it". Without this an emptied phone or location failed
+// validation, so a worker could fill those fields in but never clear them.
+const clearable = (field: z.ZodString) =>
+  z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
+    field.nullable()
+  );
+
 const updateProfileSchema = z
   .object({
     full_name: z.string().trim().min(2).max(120),
-    phone: z.string().trim().min(10).max(20),
+    phone: clearable(z.string().trim().min(10).max(20)),
     bio: z.string().trim().max(500),
     skills: z.array(z.string().trim().min(1)).max(30),
-    location: z.string().trim().min(1).max(120),
+    location: clearable(z.string().trim().min(1).max(120)),
     avatar_url: z.string().url(),
   })
   .partial();

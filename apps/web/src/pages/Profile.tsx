@@ -115,9 +115,10 @@ export default function Profile() {
         method: 'PATCH',
         body: JSON.stringify({
           full_name: fullName.trim(),
-          ...(phone.trim() && { phone: phone.trim() }),
+          // Sent even when blank, as null, so emptying a field clears it.
+          phone: phone.trim() || null,
           bio: bio.trim(),
-          location: location.trim(),
+          location: location.trim() || null,
           skills,
         }),
       });
