@@ -75,13 +75,14 @@ export default function Dashboard() {
                 icon={<Briefcase size={17} />}
                 label="Active gigs"
                 value={data.active_gigs}
-                to="/app/applications"
+                to="/app/applications?tab=in_progress"
               />
               <StatCard
                 icon={<CheckCircle2 size={17} />}
                 label="Completed"
                 value={data.completed_gigs}
                 tone="acacia"
+                to="/app/applications?tab=completed"
               />
               <StatCard
                 icon={<Star size={17} />}

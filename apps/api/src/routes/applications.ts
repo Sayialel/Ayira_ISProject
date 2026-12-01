@@ -36,6 +36,11 @@ const listQuerySchema = paginationSchema.extend({
     .enum(['pending', 'shortlisted', 'accepted', 'rejected', 'withdrawn'])
     .optional(),
   gig_id: uuid.optional(),
+  // The state of the job itself, which "accepted" does not tell you: an
+  // accepted application is on a gig that is either still in progress or
+  // finished. The dashboard counts these separately, so it links here with
+  // this filter rather than to every accepted application.
+  gig_status: z.enum(['open', 'in_progress', 'completed', 'cancelled']).optional(),
 });
 
 const statusSchema = z.object({
@@ -135,6 +140,7 @@ applicationRouter.get(
 
     if (q.status) query = query.eq('status', q.status);
     if (q.gig_id) query = query.eq('gig_id', q.gig_id);
+    if (q.gig_status) query = query.eq('gig.status', q.gig_status);
 
     // Employers read this grouped by gig, so sort by gig first for them.
     if (isEmployer) query = query.order('gig_id', { ascending: true });

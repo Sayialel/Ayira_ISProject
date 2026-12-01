@@ -44,7 +44,14 @@ export default function GigFeed() {
     [debouncedSearch, category, debouncedLocation, remoteOnly, page]
   );
 
-  const { data, loading, error, refetch } = useApi<GigListResponse>(path);
+  const { data: raw, loading, error, refetch } = useApi<GigListResponse>(path);
+  // The server returns open gigs only. This guards the moment after a gig is
+  // filled or completed elsewhere, while a remembered copy of the list is on
+  // screen and the fresh one is still on its way.
+  const data = useMemo(
+    () => raw && { ...raw, gigs: raw.gigs.filter((gig) => gig.status === 'open') },
+    [raw]
+  );
 
   // Any filter change invalidates the current page number.
   const resetPage = () => setPage(1);

@@ -283,7 +283,11 @@ matchingRouter.post(
       .in(
         'id',
         result.matches.map((m) => m.gig_id)
-      );
+      )
+      // Retrieval only returns open gigs, but one can be filled or completed
+      // between that query and this one. Dropping it here keeps a finished
+      // job from ever being offered as a match.
+      .eq('status', 'open');
 
     assertNoDbError(error, 'Failed to load matched gigs');
 
