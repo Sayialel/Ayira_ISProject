@@ -260,7 +260,12 @@ matchingRouter.post(
 
     const result = await callAiEngine(userId, limit);
 
-    if (result.matches.length === 0) {
+    // A profile with no skills and no bio has nothing to match on. The engine
+    // still returns a ranking for it, and that ranking is meaningless -- worse,
+    // it can come from a vector left over from before the profile was emptied,
+    // so it looks like a real recommendation for text that no longer exists.
+    // Show the "add your skills" notice and nothing else.
+    if (result.matches.length === 0 || result.sufficiency?.level === 'insufficient') {
       return res.json({
         data: {
           matches: [],

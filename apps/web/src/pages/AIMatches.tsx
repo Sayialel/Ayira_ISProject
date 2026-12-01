@@ -194,7 +194,9 @@ export default function AIMatches() {
           ...(active ? { filters: sentFilters(filters) } : {}),
         }),
       });
-      setMatches(result.matches);
+      // Nothing to match on means nothing to show, whatever came back; the
+      // notice above the list says what to add.
+      setMatches(result.sufficiency?.level === 'insufficient' ? [] : result.matches);
       setGeneratedAt(result.generated_at);
       setSufficiency(result.sufficiency ?? null);
       setFilteredOut(result.filtered_out ?? 0);
@@ -484,7 +486,12 @@ export default function AIMatches() {
         />
       )}
 
-      {!loading && !error && matches !== null && matches.length === 0 && filteredOut === 0 && (
+      {!loading &&
+        !error &&
+        matches !== null &&
+        matches.length === 0 &&
+        filteredOut === 0 &&
+        sufficiency?.level !== 'insufficient' && (
         <EmptyState
           title="No gigs to match against"
           description="There are no open gigs right now, or none could be scored against your profile."
@@ -655,9 +662,9 @@ function ScoreBreakdown({ breakdown, raw }: { breakdown: MatchBreakdown; raw?: n
  *
  * `insufficient` is arithmetic rather than a judgement: with no skills and no
  * bio, both text signals return exactly zero for every candidate, so the order
- * is carried entirely by the 6% of weight on location and employer rating. The
- * list is still shown -- a location-ordered list is usable while someone fills
- * their profile in -- but it is no longer presented as a skills match.
+ * is carried entirely by the 6% of weight on location and employer rating. No
+ * list is shown: an order that says nothing about the work, sometimes from a
+ * vector left over from an earlier profile, read as a recommendation.
  */
 function SufficiencyNotice({ sufficiency }: { sufficiency: MatchSufficiency }) {
   const severe = sufficiency.level === 'insufficient';
@@ -683,7 +690,7 @@ function SufficiencyNotice({ sufficiency }: { sufficiency: MatchSufficiency }) {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-slate-900">
           {severe
-            ? 'These are not skill matches yet'
+            ? 'No skills to match yet'
             : degraded
               ? 'Showing keyword matches for now'
               : 'These matches could be better'}
@@ -691,8 +698,8 @@ function SufficiencyNotice({ sufficiency }: { sufficiency: MatchSufficiency }) {
         <p className="mt-0.5 text-sm text-slate-600">{sufficiency.reason}</p>
         {severe && (
           <p className="mt-1.5 text-xs text-slate-500">
-            With nothing written in your profile, the ranking can only use your
-            town and the employer&rsquo;s rating — about 6% of the score.
+            Matches appear here once your profile lists what you can do. Add
+            skills or a short bio, or import your CV.
           </p>
         )}
         {!degraded && (
