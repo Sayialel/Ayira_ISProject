@@ -73,6 +73,10 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Only the latest load may write the list, so a slow earlier response
+  // cannot overwrite a newer one after a quick close-and-reopen.
+  const loadSeq = useRef(0);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const refreshCount = useCallback(async () => {
@@ -90,7 +94,16 @@ export default function NotificationBell() {
   useEffect(() => {
     refreshCount();
     const timer = setInterval(refreshCount, POLL_MS);
-    return () => clearInterval(timer);
+    // A tab left in the background misses ticks; catch up on return rather
+    // than showing a stale badge for up to a minute.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshCount();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [refreshCount]);
 
   // Close on a click elsewhere, or on Escape. Without both, a dropdown on a
@@ -115,20 +128,55 @@ export default function NotificationBell() {
     };
   }, [open]);
 
-  async function toggle() {
+  /**
+   * Loads the list, retrying once.
+   *
+   * A failure used to be shown as an empty inbox ("Nothing yet"), with no way
+   * to try again short of reloading the page. The usual cause is transient --
+   * a gateway still waking, a dropped connection -- so one quiet retry fixes
+   * most of them, and anything left is shown as a failure with a button.
+   * Notifications already on screen are kept rather than wiped.
+   */
+  async function loadItems() {
+    const seq = ++loadSeq.current;
+    setLoading(true);
+    setLoadFailed(false);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const data = await apiFetch<NotificationListResponse>('/notifications?limit=12');
+        if (seq !== loadSeq.current) return;
+        setItems(data.notifications);
+        setLoading(false);
+        return;
+      } catch {
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+    }
+    if (seq !== loadSeq.current) return;
+    setLoadFailed(true);
+    setLoading(false);
+  }
+
+  function toggle() {
     const next = !open;
     setOpen(next);
     if (!next) return;
+    refreshCount();
+    void loadItems();
+  }
 
-    setLoading(true);
-    try {
-      const data = await apiFetch<NotificationListResponse>('/notifications?limit=12');
-      setItems(data.notifications);
-    } catch {
-      setItems([]);
-    } finally {
-      setLoading(false);
-    }
+  /**
+   * Opening a notification reads it. Before, it stayed unread -- the badge
+   * did not move and the item stayed highlighted -- until "Mark all read" or
+   * a reload, which looked like the click had not worked.
+   */
+  function openItem(item: Notification) {
+    setOpen(false);
+    if (item.is_read) return;
+    setItems((current) => current.map((n) => (n.id === item.id ? { ...n, is_read: true } : n)));
+    setUnread((count) => Math.max(0, count - 1));
+    apiFetch('/notifications/read', { method: 'POST', body: JSON.stringify({ ids: [item.id] }) })
+      .catch(() => refreshCount());
   }
 
   async function markAllRead() {
@@ -177,15 +225,30 @@ export default function NotificationBell() {
             )}
           </div>
 
-          {loading && <p className="px-4 py-6 text-center text-sm text-slate-500">Loading…</p>}
+          {loading && items.length === 0 && (
+            <p className="px-4 py-6 text-center text-sm text-slate-500">Loading…</p>
+          )}
 
-          {!loading && items.length === 0 && (
+          {!loading && loadFailed && (
+            <div className="px-4 py-4 text-center">
+              <p className="text-sm text-slate-600">Could not load notifications.</p>
+              <button
+                type="button"
+                onClick={() => void loadItems()}
+                className="mt-2 text-sm font-semibold text-ayira-700 hover:underline"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!loading && !loadFailed && items.length === 0 && (
             <p className="px-4 py-8 text-center text-sm text-slate-500">
               Nothing yet. You will hear from us when an application moves or a payment lands.
             </p>
           )}
 
-          {!loading && items.length > 0 && (
+          {items.length > 0 && (
             <ul className="max-h-[22rem] divide-y divide-slate-100 overflow-y-auto">
               {items.map((item) => {
                 // An unknown type can only come from a server newer than this
@@ -201,7 +264,7 @@ export default function NotificationBell() {
                   <li key={item.id}>
                     <Link
                       to={style.href(item)}
-                      onClick={() => setOpen(false)}
+                      onClick={() => openItem(item)}
                       className={`flex gap-3 px-4 py-3 transition-colors hover:bg-slate-50 ${
                         item.is_read ? '' : 'bg-ayira-50/60'
                       }`}
