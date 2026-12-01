@@ -21,9 +21,9 @@ name: Wake services
 
 on:
   schedule:
-    # 06:00-16:45 UTC (09:00-19:45 Nairobi). Same window as the Worker; see
+    # 03:00-16:45 UTC (06:00-19:45 Nairobi), moved earlier for 8 am presentations. Same window as the Worker; see
     # deploy/LIVE.md for why the window exists (Render's free-hours budget).
-    - cron: '*/15 6-16 * * *'
+    - cron: '*/15 3-16 * * *'
   workflow_dispatch:
 
 concurrency:

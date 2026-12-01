@@ -27,7 +27,7 @@ compatibility_date = "2026-01-01"
 # survivable rather than fatal. If the demonstration is outside these hours,
 # open the Worker's URL first: that runs the same check on demand.
 [triggers]
-crons = ["*/5 6-16 * * *"]
+crons = ["*/5 3-16 * * *"]
 
 # Keeps console.log output from each run, so a ping that fails can be seen.
 [observability]
